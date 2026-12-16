@@ -112,6 +112,42 @@ object DeviceProfile {
             }
         }
 
+        sb.append("\nFULL DETAIL (logical + physical cameras, incl. max-resolution mode)\n")
+        val allIds = LinkedHashSet<String>()
+        for (id in cm.cameraIdList) {
+            allIds.add(id)
+            try { allIds.addAll(cm.getCameraCharacteristics(id).physicalCameraIds) } catch (_: Exception) {}
+        }
+        for (id in allIds) {
+            try {
+                val c = cm.getCameraCharacteristics(id)
+                val f = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull()
+                val size = c.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
+                val pix = c.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)
+                val eq = if (f != null && size != null) f * 43.27f / hypot(size.width, size.height) else 0f
+                val normal = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+                    ?.getOutputSizes(ImageFormat.JPEG)?.maxByOrNull { it.width.toLong() * it.height }
+                val maxRes = if (Build.VERSION.SDK_INT >= 31)
+                    c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP_MAXIMUM_RESOLUTION)
+                        ?.getOutputSizes(ImageFormat.JPEG)?.maxByOrNull { it.width.toLong() * it.height }
+                else null
+                val maxPix = if (Build.VERSION.SDK_INT >= 31)
+                    c.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE_MAXIMUM_RESOLUTION) else null
+                val minFocus = c.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f
+                val ois = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION)
+                    ?.contains(CameraCharacteristics.LENS_OPTICAL_STABILIZATION_MODE_ON) == true
+                val caps = c.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)?.joinToString(",") ?: "?"
+                sb.append(
+                    "id=$id f=${f}mm eq=%.0fmm pixels=${pix?.width}x${pix?.height} ".format(eq) +
+                        "normalJPEG=${normal?.width}x${normal?.height} " +
+                        "maxResJPEG=${maxRes?.width}x${maxRes?.height} maxResPixels=${maxPix?.width}x${maxPix?.height} " +
+                        "OIS=$ois AF=${minFocus > 0f} caps=[$caps]\n"
+                )
+            } catch (e: Exception) {
+                sb.append("id=$id (not readable: ${e.javaClass.simpleName})\n")
+            }
+        }
+
         val sm = ctx.getSystemService(SensorManager::class.java)
         sb.append("\nSENSORS (${sm.getSensorList(Sensor.TYPE_ALL).size} total)\n")
         val wanted = listOf(
