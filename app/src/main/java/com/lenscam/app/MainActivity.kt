@@ -16,6 +16,7 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.hardware.camera2.CaptureRequest
 import android.os.Bundle
 import android.provider.MediaStore
 import android.util.Range
@@ -32,6 +33,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.camera2.interop.Camera2CameraInfo
+import androidx.camera.camera2.interop.Camera2Interop
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraFilter
 import androidx.camera.core.CameraSelector
@@ -345,10 +347,13 @@ class MainActivity : ComponentActivity() {
                             FallbackStrategy.lowerQualityOrHigherThan(Quality.SD)
                         )
                     ).build()
-                val vc = VideoCapture.Builder(recorder)
-                    .setVideoStabilizationEnabled(true)          // gyro-based EIS
+                val vcBuilder = VideoCapture.Builder(recorder)
                     .setTargetFrameRate(Range(vq.fps, vq.fps))
-                    .build()
+                Camera2Interop.Extender(vcBuilder).setCaptureRequestOption(   // gyro-based EIS
+                    CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                    CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON
+                )
+                val vc = vcBuilder.build()
                 videoCapture = vc
                 imageCapture = null
                 camera = p.bindToLifecycle(this, selector, preview, vc)
